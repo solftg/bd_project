@@ -1,5 +1,10 @@
+-- База данных: Система учета заявок ЖКХ
+-- Файл: functions.sql
+-- СУБД: PostgreSQL 14+
+
 BEGIN;
 
+-- 1. Скалярная функция: длительность заявки в часах
 CREATE OR REPLACE FUNCTION fn_request_duration(p_request_id INTEGER)
 RETURNS NUMERIC
 LANGUAGE sql
@@ -9,6 +14,7 @@ FROM requests
 WHERE request_id = p_request_id; 
 $$;
 
+-- 2. Табличная функция: отчет по мастерам за период
 CREATE OR REPLACE FUNCTION fn_employee_report(
     p_date_from TIMESTAMP,
     p_date_to   TIMESTAMP
@@ -35,6 +41,7 @@ LEFT JOIN requests r ON r.request_id = ra.request_id
 GROUP BY e.employee_id, e.full_name, d.name 
 ORDER BY closed_count DESC, assigned_count DESC, e.employee_id; $$;
 
+-- 3. Функция бизнес-операции: создание заявки с проверками
 CREATE OR REPLACE FUNCTION fn_create_request(
     p_resident_id  INTEGER,
     p_category_id  INTEGER,
@@ -47,20 +54,20 @@ v_created_at TIMESTAMP := now()::TIMESTAMP;
 v_request_id INTEGER; 
 BEGIN 
 IF NOT EXISTS (SELECT 1 FROM residents WHERE resident_id = p_resident_id) 
-	THEN RAISE EXCEPTION 'Жилец с ID \% не найден', p_resident_id USING ERRCODE = 'foreign_key_violation'; 
+	THEN RAISE EXCEPTION 'Жилец с ID % не найден', p_resident_id USING ERRCODE = 'foreign_key_violation'; 
 END IF;      
 SELECT norm_hours INTO v_norm_hours 
 FROM categories 
 WHERE category_id = p_category_id;      
 IF v_norm_hours IS NULL 
-	THEN RAISE EXCEPTION 'Категория с ID \% не найдена', p_category_id 
+	THEN RAISE EXCEPTION 'Категория с ID % не найдена', p_category_id 
 	USING ERRCODE = 'foreign_key_violation'; END IF;     
 IF p_description IS NULL OR length(btrim(p_description)) < 10 
 	THEN RAISE EXCEPTION 'Описание заявки должно содержать минимум 10 символов' USING ERRCODE = 'check_violation'; 
 END IF;      
 IF EXISTS ( SELECT 1 FROM requests WHERE resident_id = p_resident_id 
 						AND category_id = p_category_id AND closed_at IS NULL ) 
-	THEN RAISE EXCEPTION 'У жильца \% уже есть открытая заявка по категории \%', p_resident_id, p_category_id 
+	THEN RAISE EXCEPTION 'У жильца % уже есть открытая заявка по категории %', p_resident_id, p_category_id 
 		USING ERRCODE = 'unique_violation'; 
 END IF;      
 INSERT INTO 

@@ -7,7 +7,6 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Разрешённые переходы статусов
     IF NOT (
         (OLD.status_code = 'new'         AND NEW.status_code IN ('assigned', 'rejected')) OR
         (OLD.status_code = 'assigned'    AND NEW.status_code IN ('in_progress', 'rejected')) OR
@@ -17,7 +16,6 @@ BEGIN
             USING ERRCODE = 'check_violation';
     END IF;
 
-    -- Нельзя уйти в работу без назначенного сотрудника
     IF NEW.status_code = 'in_progress' AND NOT EXISTS (
         SELECT 1
         FROM request_assignments ra
@@ -27,7 +25,6 @@ BEGIN
             USING ERRCODE = 'check_violation';
     END IF;
 
-    -- Автопроставление даты закрытия
     IF NEW.status_code IN ('closed', 'rejected') AND NEW.closed_at IS NULL THEN
         NEW.closed_at := now()::TIMESTAMP;
     END IF;

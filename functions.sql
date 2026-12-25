@@ -1,10 +1,5 @@
--- База данных: Система учета заявок ЖКХ
--- Файл: functions.sql
--- СУБД: PostgreSQL 14+
-
 BEGIN;
 
--- 1. Скалярная функция: длительность заявки в часах
 CREATE OR REPLACE FUNCTION fn_request_duration(p_request_id INTEGER)
 RETURNS NUMERIC
 LANGUAGE sql
@@ -13,8 +8,6 @@ AS $$ SELECT ROUND( (EXTRACT(EPOCH FROM (COALESCE(closed_at, now()::TIMESTAMP) -
 FROM requests 
 WHERE request_id = p_request_id; 
 $$;
-
--- 2. Табличная функция: отчет по мастерам за период
 CREATE OR REPLACE FUNCTION fn_employee_report(
     p_date_from TIMESTAMP,
     p_date_to   TIMESTAMP
@@ -41,7 +34,6 @@ LEFT JOIN requests r ON r.request_id = ra.request_id
 GROUP BY e.employee_id, e.full_name, d.name 
 ORDER BY closed_count DESC, assigned_count DESC, e.employee_id; $$;
 
--- 3. Функция бизнес-операции: создание заявки с проверками
 CREATE OR REPLACE FUNCTION fn_create_request(
     p_resident_id  INTEGER,
     p_category_id  INTEGER,

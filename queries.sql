@@ -1,8 +1,3 @@
--- База данных: Система учета заявок ЖКХ
--- Файл: queries.sql
--- СУБД: PostgreSQL 14+
-
--- 1. 10 последних новых заявок (WHERE, ORDER BY, LIMIT)
 SELECT
     r.request_id,
     r.resident_id,
@@ -15,7 +10,6 @@ WHERE r.status_code = 'new'
 ORDER BY r.created_at DESC
 LIMIT 10;
 
--- 2. Заявки с жильцом и адресом (INNER JOIN по 4 таблицам)
 SELECT
     r.request_id,
     r.status_code,
@@ -32,7 +26,6 @@ INNER JOIN buildings b    ON b.building_id = a.building_id
 INNER JOIN categories c   ON c.category_id = r.category_id
 ORDER BY r.request_id;
 
--- 3. Кто работает по открытым заявкам (INNER JOIN)
 SELECT DISTINCT
     e.employee_id,
     e.full_name AS employee_name,
@@ -47,7 +40,6 @@ INNER JOIN departments d  ON d.department_id = e.department_id
 WHERE r.status_code NOT IN ('closed', 'rejected')
 ORDER BY e.full_name, r.request_id;
 
--- 4. Жильцы без заявок (LEFT JOIN)
 SELECT
     res.resident_id,
     res.full_name,
@@ -62,7 +54,6 @@ INNER JOIN buildings b  ON b.building_id = a.building_id
 WHERE r.request_id IS NULL
 ORDER BY res.resident_id;
 
--- 5. Дома, где больше 8 заявок (GROUP BY, HAVING)
 SELECT
     b.building_id,
     b.street,
@@ -76,7 +67,6 @@ GROUP BY b.building_id, b.street, b.house_no
 HAVING COUNT(r.request_id) > 8
 ORDER BY requests_count DESC, b.building_id;
 
--- 6. Средняя оценка мастеров с 3+ оценками (GROUP BY, HAVING)
 SELECT
     e.employee_id,
     e.full_name,
@@ -92,7 +82,6 @@ GROUP BY e.employee_id, e.full_name, d.name
 HAVING COUNT(r.rating) >= 3
 ORDER BY avg_rating DESC, ratings_count DESC;
 
--- 7. Заявки, выполнявшиеся дольше среднего (скалярный подзапрос)
 SELECT
     r.request_id,
     c.name AS category_name,
@@ -112,7 +101,6 @@ WHERE r.closed_at IS NOT NULL
   )
 ORDER BY hours_spent DESC;
 
--- 8. Мастера с просроченными заявками (EXISTS)
 SELECT
     e.employee_id,
     e.full_name,
@@ -132,7 +120,6 @@ WHERE EXISTS (
 )
 ORDER BY e.employee_id;
 
--- 9. Заявки сантехнической службы (IN)
 SELECT
     r.request_id,
     r.status_code,
@@ -148,7 +135,6 @@ WHERE r.category_id IN (
 )
 ORDER BY r.created_at DESC;
 
--- 10. Заявки по месяцам и изменение к предыдущему месяцу (CTE, LAG)
 WITH monthly_stats AS (
     SELECT
         date_trunc('month', created_at)::DATE AS month_start,
@@ -164,7 +150,6 @@ SELECT
 FROM monthly_stats
 ORDER BY month_start;
 
--- 11. Рейтинг мастеров внутри службы по числу закрытых заявок (RANK() OVER)
 WITH emp_closed AS (
     SELECT
         e.employee_id,
@@ -186,7 +171,6 @@ SELECT
 FROM emp_closed
 ORDER BY department_name, rank_in_dept, full_name;
 
--- 12. Жильцы с заявками, но без оценок (EXCEPT)
 SELECT resident_id
 FROM requests
 EXCEPT
@@ -195,7 +179,6 @@ FROM requests
 WHERE rating IS NOT NULL
 ORDER BY resident_id;
 
--- 13. Степень просрочки (CASE, работа с датами)
 SELECT
     r.request_id,
     r.status_code,
@@ -207,52 +190,3 @@ SELECT
         1
     ) AS delay_hours,
     CASE
-        WHEN COALESCE(r.closed_at, now()::TIMESTAMP) <= r.deadline_at THEN 'В срок'
-        WHEN EXTRACT(EPOCH FROM (COALESCE(r.closed_at, now()::TIMESTAMP) - r.deadline_at)) / 3600 <= 12 THEN 'Незначительная просрочка'
-        WHEN EXTRACT(EPOCH FROM (COALESCE(r.closed_at, now()::TIMESTAMP) - r.deadline_at)) / 3600 <= 48 THEN 'Средняя просрочка'
-        ELSE 'Критическая просрочка'
-    END AS delay_level
-FROM requests r
-ORDER BY delay_hours DESC;
-
--- 14. Адрес одной строкой и инициалы жильца (функции строк)
-SELECT
-    res.resident_id,
-    SPLIT_PART(res.full_name, ' ', 1) || ' ' ||
-    LEFT(SPLIT_PART(res.full_name, ' ', 2), 1) || '.' ||
-    CASE
-        WHEN SPLIT_PART(res.full_name, ' ', 3) <> ''
-            THEN LEFT(SPLIT_PART(res.full_name, ' ', 3), 1) || '.'
-        ELSE ''
-    END AS initials,
-    CONCAT_WS(', ', b.street, 'д. ' || b.house_no, 'кв. ' || a.apt_no) AS full_address,
-    COALESCE(res.email, 'не указан') AS email_info
-FROM residents res
-INNER JOIN apartments a ON a.apartment_id = res.apartment_id
-INNER JOIN buildings b  ON b.building_id = a.building_id
-ORDER BY res.resident_id;
-
--- 15. Представление просроченных заявок (CREATE VIEW)
-CREATE OR REPLACE VIEW v_overdue_requests AS
-SELECT
-    r.request_id,
-    r.status_code,
-    res.full_name AS resident_name,
-    CONCAT_WS(', ', b.street, 'д. ' || b.house_no, 'кв. ' || a.apt_no) AS address,
-    c.name AS category_name,
-    d.name AS department_name,
-    r.created_at,
-    r.deadline_at,
-    r.closed_at,
-    ROUND(
-        (EXTRACT(EPOCH FROM (COALESCE(r.closed_at, now()::TIMESTAMP) - r.deadline_at)) / 3600)::NUMERIC,
-        1
-    ) AS overdue_hours
-FROM requests r
-INNER JOIN residents res  ON res.resident_id = r.resident_id
-INNER JOIN apartments a   ON a.apartment_id = res.apartment_id
-INNER JOIN buildings b    ON b.building_id = a.building_id
-INNER JOIN categories c   ON c.category_id = r.category_id
-INNER JOIN departments d  ON d.department_id = c.department_id
-WHERE (r.closed_at IS NULL AND r.deadline_at < now())
-   OR (r.closed_at IS NOT NULL AND r.closed_at > r.deadline_at);
